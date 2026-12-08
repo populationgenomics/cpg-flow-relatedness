@@ -59,6 +59,7 @@ def register_analysis(
 ):
     meta = {
         'stage': 'SomalierSelfCheck',
+        'tool': 'somalier',
         'participant_id': participant_id,
         'participant_external_id': participant_external_id,
         'flagged': flagged,

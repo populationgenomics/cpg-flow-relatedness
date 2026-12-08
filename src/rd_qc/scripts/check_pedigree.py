@@ -413,7 +413,12 @@ def run(
         output=output_html,
         analysis_type='web',
         sgs=sg_ids,
-        meta={'stage': 'SomalierPedigreeCheck', 'sequencing_type': seq_type, 'sequencing_technology': seq_tech},
+        meta={
+            'stage': 'SomalierPedigreeCheck',
+            'tool': 'somalier',
+            'sequencing_type': seq_type,
+            'sequencing_technology': seq_tech,
+        },
         secondary={
             'base_html': base_output_html,
             'samples': output_samples,
