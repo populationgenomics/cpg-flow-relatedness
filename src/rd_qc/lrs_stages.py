@@ -133,7 +133,7 @@ class LongReadCramQcRegistration(stage.CohortStage):
         seq_type, seq_tech = current_sequencing_level()
         job = lrs_register_cram_qc.register_cram_qc_job(
             records=records,
-            meta={'tool': 'samtools,verifybamid', 'sequencing_type': seq_type, 'sequencing_technology': seq_tech},
+            meta={'tool': ['samtools','verifybamid'], 'sequencing_type': seq_type, 'sequencing_technology': seq_tech},
             sentinel=output,
             job_attrs=self.get_job_attrs(cohort),
         )
