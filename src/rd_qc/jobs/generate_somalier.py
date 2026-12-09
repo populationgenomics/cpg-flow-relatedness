@@ -85,7 +85,11 @@ def somalier_jobs(
             cohort_ids=[],
             sg_ids=[sg_id],
             project_name=dataset_name,
-            meta={'sample_external_id': sample_external_id, 'participant_external_id': participant_external_id},
+            meta={
+                'tool': 'somalier',
+                'sample_external_id': sample_external_id,
+                'participant_external_id': participant_external_id,
+            },
         )
         registration_job.depends_on(j)
 

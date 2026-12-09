@@ -133,7 +133,7 @@ class LongReadCramQcRegistration(stage.CohortStage):
         seq_type, seq_tech = current_sequencing_level()
         job = lrs_register_cram_qc.register_cram_qc_job(
             records=records,
-            meta={'sequencing_type': seq_type, 'sequencing_technology': seq_tech},
+            meta={'tool': ['samtools', 'verifybamid'], 'sequencing_type': seq_type, 'sequencing_technology': seq_tech},
             sentinel=output,
             job_attrs=self.get_job_attrs(cohort),
         )
@@ -185,7 +185,7 @@ class LongReadMultiQC(stage.DatasetStage):
             job_attrs=self.get_job_attrs(dataset),
             current_paths=current_paths,
         )
-        return self.make_outputs(dataset, data=outputs, jobs=jobs)
+        return self.make_outputs(dataset, data=outputs, jobs=jobs, meta={'tool': 'multiqc'})
 
 
 @stage.stage(required_stages=[GenerateMissingSomalierFingerprints, SomalierSelfCheck, LongReadMultiQC])
