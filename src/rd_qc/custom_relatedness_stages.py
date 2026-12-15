@@ -28,7 +28,7 @@ class CustomFamilyRelatedness(stage.CohortStage):
     """
 
     def expected_outputs(self, cohort: targets.Cohort) -> dict[str, Path]:
-        """One folder per cohort in the seqr web bucket, holding somalier's outputs, the PED and the summary."""
+        """One folder per cohort in the seqr web bucket: somalier's outputs, the PED, the summary and MultiQC report."""
         prefix = (
             to_path(config.config_retrieve(['storage', 'seqr', 'web']))
             / 'somalier_custom_relatedness'
@@ -41,6 +41,7 @@ class CustomFamilyRelatedness(stage.CohortStage):
             'pairs': to_path(f'{prefix}.pairs.tsv'),
             'expected_ped': to_path(f'{prefix}.expected.ped'),
             'summary': to_path(f'{prefix}.summary.json'),
+            'multiqc': to_path(f'{prefix}.multiqc.html'),
         }
 
     def queue_jobs(self, cohort: targets.Cohort, inputs: stage.StageInput) -> stage.StageOutput:  # noqa: ARG002

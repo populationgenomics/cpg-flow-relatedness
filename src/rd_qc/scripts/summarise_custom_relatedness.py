@@ -6,7 +6,7 @@ whether they agree, using the same functions as the pedigree check (`infer_degre
 the pedigree check, nothing is written to SG meta and nothing is sent to Slack.
 
 The result is registered as one `web` analysis in seqr, attached to the cohort: somalier's HTML report is the primary
-output, and the samples/pairs TSVs, the PED and the summary are secondary files.
+output, and the samples/pairs TSVs, the PED, the summary and the MultiQC report are secondary files.
 """
 
 import contextlib
@@ -72,6 +72,7 @@ def main(
     samples: str,
     pairs: str,
     expected_ped_path: str,
+    multiqc: str,
 ) -> None:
     """Write the summary, then register the cohort's results as one web analysis in seqr."""
     summary = summarise_pairs(somalier_pairs, expected_ped)
@@ -96,6 +97,7 @@ def main(
             'pairs': pairs,
             'expected_ped': expected_ped_path,
             'summary': output_summary,
+            'multiqc': multiqc,
         },
     )
     logger.info(f'{cohort_id}: registered web analysis for {html}')
@@ -111,6 +113,7 @@ if __name__ == '__main__':
     parser.add_argument('--samples', required=True, help='Path of the samples TSV: a secondary file')
     parser.add_argument('--pairs', required=True, help='Path of the pairs TSV: a secondary file')
     parser.add_argument('--expected-ped-path', required=True, help='Path of the PED: a secondary file')
+    parser.add_argument('--multiqc', required=True, help='Path of the MultiQC report: a secondary file')
     args = parser.parse_args()
     main(
         cohort_id=args.cohort_id,
@@ -121,4 +124,5 @@ if __name__ == '__main__':
         samples=args.samples,
         pairs=args.pairs,
         expected_ped_path=args.expected_ped_path,
+        multiqc=args.multiqc,
     )
