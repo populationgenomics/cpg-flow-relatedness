@@ -220,3 +220,64 @@ def record_somalier_flags_job(
 
     record_j.command(cmd)
     return record_j
+
+
+def custom_relatedness_jobs(
+    cohort_id: str,
+    somalier_paths: dict[str, str | Path],
+    outputs: dict[str, Path],
+    job_attrs: dict[str, str],
+) -> list[BashJob]:
+    """
+    Run somalier relate on a custom relatedness cohort's fingerprints against its PED, then summarise each pair and
+    register the result in Metamist. Unlike pedigree_check_jobs, records no flags and sends no Slack.
+
+    Returns [relate_job, summary_job].
+    """
+    batch_instance = hail_batch.get_batch()
+
+    # Job 1: somalier relate against the cohort's PED
+    relate_j = batch_instance.new_bash_job(
+        f'Somalier custom relatedness {cohort_id}',
+        job_attrs | {'tool': 'somalier'},
+    )
+    relate_j.image(config.config_retrieve(['images', 'somalier']))
+    storage_gb = 1 + len(somalier_paths) // 4000
+    relate_j.storage(f'{storage_gb}GiB')
+
+    relate_j.command('mkdir -p inputs/')
+    for sg_id, somalier_path in somalier_paths.items():
+        somalier_file = batch_instance.read_input(somalier_path)
+        relate_j.command(f'mv {somalier_file} inputs/{sg_id}.somalier')
+
+    ped_input = batch_instance.read_input(outputs['expected_ped'])
+
+    relate_j.declare_resource_group(
+        output={
+            'pairs.tsv': '{root}.pairs.tsv',
+            'samples.tsv': '{root}.samples.tsv',
+        }
+    )
+    relate_j.command(f'somalier relate --ped {ped_input} -o {relate_j.output} inputs/*.somalier')
+    relate_j.command(f'mv {relate_j.output}.html {relate_j.html_out}')
+    batch_instance.write_output(relate_j.output, str(outputs['samples']).removesuffix('.samples.tsv'))
+    batch_instance.write_output(relate_j.html_out, outputs['html'])
+
+    # Job 2: summarise each pair against the PED, write the summary, register the web analysis
+    summary_j = batch_instance.new_bash_job(f'Summarise custom relatedness {cohort_id}', job_attrs)
+    summary_j.image(config.config_retrieve(['workflow', 'driver_image']))
+    summary_j.depends_on(relate_j)
+
+    summary_j.command(f"""\
+python3 -m rd_qc.scripts.summarise_custom_relatedness \\
+    --cohort-id {cohort_id} \\
+    --somalier-pairs {relate_j.output['pairs.tsv']} \\
+    --expected-ped {ped_input} \\
+    --output-summary {outputs['summary']!s} \\
+    --html {outputs['html']!s} \\
+    --samples {outputs['samples']!s} \\
+    --pairs {outputs['pairs']!s} \\
+    --expected-ped-path {outputs['expected_ped']!s}
+""")
+
+    return [relate_j, summary_j]
