@@ -28,7 +28,7 @@ class CustomFamilyRelatedness(stage.CohortStage):
     """
 
     def expected_outputs(self, cohort: targets.Cohort) -> dict[str, Path]:
-        """One folder per cohort in the seqr web bucket, holding somalier's outputs, the PED and the summary."""
+        """One folder per cohort in the seqr web bucket: somalier's outputs, the PED, the summary and MultiQC report."""
         prefix = (
             to_path(config.config_retrieve(['storage', 'seqr', 'web']))
             / 'somalier_custom_relatedness'
@@ -41,12 +41,14 @@ class CustomFamilyRelatedness(stage.CohortStage):
             'pairs': to_path(f'{prefix}.pairs.tsv'),
             'expected_ped': to_path(f'{prefix}.expected.ped'),
             'summary': to_path(f'{prefix}.summary.json'),
+            'multiqc': to_path(f'{prefix}.multiqc.html'),
         }
 
     def queue_jobs(self, cohort: targets.Cohort, inputs: stage.StageInput) -> stage.StageOutput:  # noqa: ARG002
         outputs = self.expected_outputs(cohort)
 
         somalier_paths: dict[str, str] = {}
+        sample_names: dict[str, str] = {}
         sgs_by_participant_by_project: dict[str, dict[str, list[str]]] = {}
         without_fingerprint = []
         for sg in cohort.get_sequencing_groups():
@@ -56,6 +58,7 @@ class CustomFamilyRelatedness(stage.CohortStage):
                 without_fingerprint.append(sg.id)
                 continue
             somalier_paths[sg.id] = str(info.somalier_path)
+            sample_names[sg.id] = f'{sg.id}|{info.participant_external_id}'
             sgs_by_participant = sgs_by_participant_by_project.setdefault(project, {})
             sgs_by_participant.setdefault(info.participant_external_id, []).append(sg.id)
 
@@ -77,6 +80,7 @@ class CustomFamilyRelatedness(stage.CohortStage):
         jobs = relate.custom_relatedness_jobs(
             cohort_id=cohort.id,
             somalier_paths=somalier_paths,
+            sample_names=sample_names,
             outputs=outputs,
             job_attrs=self.get_job_attrs(cohort),
         )

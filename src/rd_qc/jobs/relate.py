@@ -225,14 +225,18 @@ def record_somalier_flags_job(
 def custom_relatedness_jobs(
     cohort_id: str,
     somalier_paths: dict[str, str | Path],
+    sample_names: dict[str, str],
     outputs: dict[str, Path],
     job_attrs: dict[str, str],
 ) -> list[BashJob]:
     """
-    Run somalier relate on a custom relatedness cohort's fingerprints against its PED, then summarise each pair and
-    register the result in Metamist. Unlike pedigree_check_jobs, records no flags and sends no Slack.
+    Run somalier relate on a custom relatedness cohort's fingerprints against its PED, build a MultiQC report from the
+    relate output, then summarise each pair and register the result in Metamist. Unlike pedigree_check_jobs, records
+    no flags and sends no Slack.
 
-    Returns [relate_job, summary_job].
+    `sample_names` ({SG ID: 'SG ID|participant external ID'}) are the names shown in the MultiQC report.
+
+    Returns [relate_job, multiqc_job, summary_job].
     """
     batch_instance = hail_batch.get_batch()
 
@@ -263,10 +267,34 @@ def custom_relatedness_jobs(
     batch_instance.write_output(relate_j.output, str(outputs['samples']).removesuffix('.samples.tsv'))
     batch_instance.write_output(relate_j.html_out, outputs['html'])
 
-    # Job 2: summarise each pair against the PED, write the summary, register the web analysis
+    # Job 2: MultiQC report from the relate output. MultiQC's somalier module finds the files by name
+    # (*.samples.tsv, *.pairs.tsv), so they're copied to clean names first.
+    multiqc_j = batch_instance.new_bash_job(
+        f'MultiQC custom relatedness {cohort_id}',
+        job_attrs | {'tool': 'MultiQC'},
+    )
+    multiqc_j.image(config.config_retrieve(['images', 'multiqc']))
+    # Show each SG with its participant external ID: one 'SG ID<tab>SG ID|participant' line per SG
+    rename_tsv = ''.join(f'{sg_id}\\t{name}\\n' for sg_id, name in sorted(sample_names.items()))
+    # MultiQC detects pairs files by a 'hom_concordance' column, which somalier 0.3.6 no longer writes. Without the
+    # override the pairs file is skipped and there's no heatmap. '#sample_a' only appears in the pairs header.
+    multiqc_j.command(f"""\
+mkdir -p somalier
+cp {relate_j.output['samples.tsv']} somalier/{cohort_id}.samples.tsv
+cp {relate_j.output['pairs.tsv']} somalier/{cohort_id}.pairs.tsv
+printf '%b' '{rename_tsv}' > rename-sg-map.tsv
+multiqc -f somalier -o output --filename report.html --title "Somalier custom relatedness: {cohort_id}" \
+    --replace-names rename-sg-map.tsv \
+    --cl-config "sp: {{somalier/pairs: {{fn: '*.pairs.tsv', contents: '#sample_a', num_lines: 1}}}}"
+cp output/report.html {multiqc_j.html}
+""")
+    batch_instance.write_output(multiqc_j.html, outputs['multiqc'])
+
+    # Job 3: summarise each pair against the PED, write the summary, register the web analysis. Runs after MultiQC
+    # because the registration lists its report as a secondary file.
     summary_j = batch_instance.new_bash_job(f'Summarise custom relatedness {cohort_id}', job_attrs)
     summary_j.image(config.config_retrieve(['workflow', 'driver_image']))
-    summary_j.depends_on(relate_j)
+    summary_j.depends_on(relate_j, multiqc_j)
 
     summary_j.command(f"""\
 python3 -m rd_qc.scripts.summarise_custom_relatedness \\
@@ -277,7 +305,8 @@ python3 -m rd_qc.scripts.summarise_custom_relatedness \\
     --html {outputs['html']!s} \\
     --samples {outputs['samples']!s} \\
     --pairs {outputs['pairs']!s} \\
-    --expected-ped-path {outputs['expected_ped']!s}
+    --expected-ped-path {outputs['expected_ped']!s} \\
+    --multiqc {outputs['multiqc']!s}
 """)
 
-    return [relate_j, summary_j]
+    return [relate_j, multiqc_j, summary_j]
