@@ -48,6 +48,7 @@ class CustomFamilyRelatedness(stage.CohortStage):
         outputs = self.expected_outputs(cohort)
 
         somalier_paths: dict[str, str] = {}
+        sample_names: dict[str, str] = {}
         sgs_by_participant_by_project: dict[str, dict[str, list[str]]] = {}
         without_fingerprint = []
         for sg in cohort.get_sequencing_groups():
@@ -57,6 +58,7 @@ class CustomFamilyRelatedness(stage.CohortStage):
                 without_fingerprint.append(sg.id)
                 continue
             somalier_paths[sg.id] = str(info.somalier_path)
+            sample_names[sg.id] = f'{sg.id}|{info.participant_external_id}'
             sgs_by_participant = sgs_by_participant_by_project.setdefault(project, {})
             sgs_by_participant.setdefault(info.participant_external_id, []).append(sg.id)
 
@@ -78,6 +80,7 @@ class CustomFamilyRelatedness(stage.CohortStage):
         jobs = relate.custom_relatedness_jobs(
             cohort_id=cohort.id,
             somalier_paths=somalier_paths,
+            sample_names=sample_names,
             outputs=outputs,
             job_attrs=self.get_job_attrs(cohort),
         )

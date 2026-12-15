@@ -225,6 +225,7 @@ def record_somalier_flags_job(
 def custom_relatedness_jobs(
     cohort_id: str,
     somalier_paths: dict[str, str | Path],
+    sample_names: dict[str, str],
     outputs: dict[str, Path],
     job_attrs: dict[str, str],
 ) -> list[BashJob]:
@@ -232,6 +233,8 @@ def custom_relatedness_jobs(
     Run somalier relate on a custom relatedness cohort's fingerprints against its PED, build a MultiQC report from the
     relate output, then summarise each pair and register the result in Metamist. Unlike pedigree_check_jobs, records
     no flags and sends no Slack.
+
+    `sample_names` ({SG ID: 'SG ID|participant external ID'}) are the names shown in the MultiQC report.
 
     Returns [relate_job, multiqc_job, summary_job].
     """
@@ -271,11 +274,18 @@ def custom_relatedness_jobs(
         job_attrs | {'tool': 'MultiQC'},
     )
     multiqc_j.image(config.config_retrieve(['images', 'multiqc']))
+    # Show each SG with its participant external ID: one 'SG ID<tab>SG ID|participant' line per SG
+    rename_tsv = ''.join(f'{sg_id}\\t{name}\\n' for sg_id, name in sorted(sample_names.items()))
+    # MultiQC detects pairs files by a 'hom_concordance' column, which somalier 0.3.6 no longer writes. Without the
+    # override the pairs file is skipped and there's no heatmap. '#sample_a' only appears in the pairs header.
     multiqc_j.command(f"""\
 mkdir -p somalier
 cp {relate_j.output['samples.tsv']} somalier/{cohort_id}.samples.tsv
 cp {relate_j.output['pairs.tsv']} somalier/{cohort_id}.pairs.tsv
-multiqc -f somalier -o output --filename report.html --title "Somalier custom relatedness: {cohort_id}"
+printf '%b' '{rename_tsv}' > rename-sg-map.tsv
+multiqc -f somalier -o output --filename report.html --title "Somalier custom relatedness: {cohort_id}" \
+    --replace-names rename-sg-map.tsv \
+    --cl-config "sp: {{somalier/pairs: {{fn: '*.pairs.tsv', contents: '#sample_a', num_lines: 1}}}}"
 cp output/report.html {multiqc_j.html}
 """)
     batch_instance.write_output(multiqc_j.html, outputs['multiqc'])
