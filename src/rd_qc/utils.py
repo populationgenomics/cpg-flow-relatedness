@@ -744,6 +744,49 @@ def build_ped_content(
     return '\n'.join(lines) + '\n'
 
 
+def _cohort_ped_parent_id(individual_id: str | None, primary_sg: dict[str, str], project: str) -> str:
+    """A parent's PED ID: their SG if they're in the cohort, else their project-prefixed ID, or '0' if unknown."""
+    if individual_id is None:
+        return '0'
+    return primary_sg.get(individual_id, f'{project}:{individual_id}')
+
+
+def build_cohort_ped_content(sgs_by_participant_by_project: dict[str, dict[str, list[str]]]) -> str:
+    """
+    Build tab-delimited 6-column PED content for a custom relatedness cohort, whose SGs can come from several projects.
+
+    `sgs_by_participant_by_project` is {project: {participant external ID: [the cohort's SG IDs]}}. For each project,
+    only the families of the cohort's participants are included, from that project's pedigree. As in
+    `build_ped_content`, the cohort's participants get one row per SG and parents point at one of their SGs.
+
+    Family external IDs and unsequenced individuals' IDs are only unique within a project, so both are prefixed with
+    it (`<project>:<ID>`): two projects' family FAM1 stay separate families.
+    """
+    lines: list[str] = []
+    for project, sgs_by_participant in sorted(sgs_by_participant_by_project.items()):
+        pedigree = get_project_pedigree(project)
+        families = {row['family_id'] for row in pedigree if row['individual_id'] in sgs_by_participant}
+        primary_sg = {participant: sorted(sg_ids)[0] for participant, sg_ids in sgs_by_participant.items()}
+
+        for row in pedigree:
+            if row['family_id'] not in families:
+                continue
+            family_id = f'{project}:{row["family_id"]}'
+            paternal_id = _cohort_ped_parent_id(row.get('paternal_id'), primary_sg, project)
+            maternal_id = _cohort_ped_parent_id(row.get('maternal_id'), primary_sg, project)
+            sex = row.get('sex', 0)
+            affected = row.get('affected', -9)
+            individual_ids = sorted(sgs_by_participant.get(row['individual_id'], [])) or [
+                f'{project}:{row["individual_id"]}'
+            ]
+            lines.extend(
+                f'{family_id}\t{individual_id}\t{paternal_id}\t{maternal_id}\t{sex}\t{affected}'
+                for individual_id in individual_ids
+            )
+
+    return '\n'.join(lines) + '\n'
+
+
 def sg_ids_tag(sg_ids: list[str]) -> str:
     """Sorted, underscore-joined SG IDs for use in output file names."""
     return '_'.join(sorted(sg_ids))
