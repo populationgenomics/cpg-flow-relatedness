@@ -762,7 +762,7 @@ def build_cohort_ped_content(sgs_by_participant_by_project: dict[str, dict[str, 
     Family external IDs and unsequenced individuals' IDs are only unique within a project, so both are prefixed with
     it (`<project>:<ID>`): two projects' family FAM1 stay separate families.
     """
-    lines = []
+    lines: list[str] = []
     for project, sgs_by_participant in sorted(sgs_by_participant_by_project.items()):
         pedigree = get_project_pedigree(project)
         families = {row['family_id'] for row in pedigree if row['individual_id'] in sgs_by_participant}
